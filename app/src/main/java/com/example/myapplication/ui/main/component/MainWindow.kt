@@ -1,7 +1,5 @@
 package com.example.myapplication.ui.main.component
 
-import android.os.Build
-import androidx.annotation.RequiresApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -24,7 +22,6 @@ import com.example.myapplication.ui.drawer.component.ImageDrawer
 import com.example.myapplication.ui.selectItem.component.SelectItemScreen
 import kotlinx.coroutines.delay
 
-@RequiresApi(Build.VERSION_CODES.O)
 @Composable
 fun MainWindow(
     openDrawer: () -> Unit,

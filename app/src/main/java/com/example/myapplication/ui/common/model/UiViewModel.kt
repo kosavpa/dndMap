@@ -7,6 +7,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import com.example.myapplication.ui.chip.enums.AdditionalIfoName
 import com.example.myapplication.ui.chip.model.Chip
@@ -14,8 +15,7 @@ import com.example.myapplication.ui.createItem.model.CreateViewModel
 import com.example.myapplication.ui.drawer.model.DrawerViewModel
 import com.example.myapplication.ui.selectItem.model.SelectItem
 import com.example.myapplication.ui.selectItem.model.SelectViewModel
-import okhttp3.internal.immutableListOf
-import okhttp3.internal.toImmutableList
+import java.util.UUID
 
 class UiViewModel : ViewModel() {
 
@@ -122,14 +122,14 @@ class UiViewModel : ViewModel() {
             return selectViewModel.isNeedOpenSelectScreen
         }
 
-    var chips by mutableStateOf(immutableListOf<Chip>())
+    var chips by mutableStateOf(emptyList<Chip>())
 
     fun removeChip(chip: Chip) {
-        val toImmutableList = chips.toMutableList()
+        val updatedChips = chips.toMutableList()
 
-        toImmutableList.remove(chip)
+        updatedChips.remove(chip)
 
-        chips = toImmutableList.toImmutableList()
+        chips = updatedChips.toList()
     }
 
     var imageLoadType: ImageType?
@@ -161,18 +161,20 @@ class UiViewModel : ViewModel() {
     }
 
     fun itemsSelected(density: Density) {
+        val selectedItems = selectViewModel.loadedSelectItems.filter { it.isSelected }
+        if (selectedItems.isEmpty()) return
         if (selectViewModel.imageLoadType == ImageType.MAP) {
-            selectedMapUri = selectViewModel.itemsSelected().first().uri
-
-            chips = immutableListOf()
+            selectedMapUri = selectedItems.first().uri
+            chips = emptyList()
         } else {
-            chips = selectViewModel.itemsSelected()
+            val newChips = selectedItems
                 .flatMap {
                     mutableListOf<Chip>().apply {
                         (1..it.count).forEach { i ->
+                            val name = it.name.trim().ifEmpty { it.originalName }
                             val chip = Chip(
-                                "${it.id}$i",
-                                "${it.name} $i",
+                                UUID.randomUUID().toString(),
+                                if (it.count > 1) "$name $i" else name,
                                 it.uri,
                                 with(density) { cellSize.toDp() },
                                 { scale }
@@ -181,8 +183,8 @@ class UiViewModel : ViewModel() {
 
                             it.additionalInfo.forEach { (name, any) ->
                                 when (name) {
-                                    AdditionalIfoName.NAME -> chip.name = any as String
                                     AdditionalIfoName.HP -> chip.hp = any as Int
+                                    AdditionalIfoName.NAME -> Unit
                                 }
                             }
 
@@ -190,7 +192,17 @@ class UiViewModel : ViewModel() {
                         }
                     }
                 }
-                .toImmutableList()
+                .toList()
+            val margin = with(density) { 72.dp.toPx() } / scale
+            val left = canvasSize.width * (1f - 1f / scale) / 2f - offset.x
+            val top = canvasSize.height * (1f - 1f / scale) / 2f - offset.y
+            val step = cellSize + with(density) { 16.dp.toPx() } / scale
+            val columns = ((canvasSize.width / scale - margin) / step).toInt().coerceAtLeast(1)
+            newChips.forEachIndexed { index, chip ->
+                val slot = chips.size + index
+                chip.offset = Offset(left + margin + slot % columns * step, top + margin + slot / columns * step)
+            }
+            chips = chips + newChips
         }
 
         finishSelectItemsParams()
@@ -279,6 +291,16 @@ class UiViewModel : ViewModel() {
     }
 
     fun deleteFromLoad(deleted: SelectItem) {
-        loadedSelectItems = loadedSelectItems.filter { it.uri != deleted.uri }.toImmutableList()
+        if (loadedSelectItems.any { it.uri == deleted.uri }) {
+            loadedSelectItems = loadedSelectItems.filter { it.uri != deleted.uri }
+            selectViewModel.fileNames = selectViewModel.fileNames?.filter { it != deleted.id }
+            selectViewModel.nextFileIndex = (selectViewModel.nextFileIndex - 1).coerceAtLeast(0)
+        }
+        if (selectedMapUri == deleted.uri) {
+            selectedMapUri = null
+            chips = emptyList()
+        } else {
+            chips = chips.filter { it.uri != deleted.uri }
+        }
     }
 }

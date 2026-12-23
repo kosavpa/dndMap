@@ -20,9 +20,8 @@ fun ImgLoader(viewModel: UiViewModel) {
         val galleryLauncher = rememberLauncherForActivityResult(
             contract = ActivityResultContracts.GetContent(),
             onResult = { uri: Uri? ->
-                uri?.let {
-                    handleUri(viewModel, uri)
-                }
+                if (uri == null) viewModel.cancelResolveOrPickImage()
+                else handleUri(viewModel, uri)
             }
         )
 

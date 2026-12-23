@@ -1,9 +1,8 @@
 package com.example.myapplication.ui.selectItem.component
 
-import android.os.Build
-import androidx.annotation.RequiresApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -30,14 +29,15 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.viewModelScope
 import coil3.compose.rememberAsyncImagePainter
 import com.example.myapplication.ui.common.model.ImageType
 import com.example.myapplication.ui.common.model.UiViewModel
 import com.example.myapplication.ui.common.util.delete
 import com.example.myapplication.ui.common.util.loadSelectFiles
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
-@RequiresApi(Build.VERSION_CODES.O)
 @Composable
 fun SelectItemScreen(
     viewModel: UiViewModel
@@ -48,7 +48,8 @@ fun SelectItemScreen(
 
     var trackHeightPx by remember { mutableIntStateOf(0) }
 
-    val coroutineScope = rememberCoroutineScope()
+    var deletingIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var deleteError by remember { mutableStateOf<String?>(null) }
 
     val density = LocalDensity.current
 
@@ -88,11 +89,21 @@ fun SelectItemScreen(
             .width(600.dp)
             .height(460.dp),
         properties = DialogProperties(usePlatformDefaultWidth = false),
-        onDismissRequest = { viewModel.finishSelectItemsParams() },
+        onDismissRequest = { if (deletingIds.isEmpty()) viewModel.finishSelectItemsParams() },
         text = {
             Box(modifier = Modifier.fillMaxSize()) {
+                deleteError?.let { Text(it, color = Color.Red, modifier = Modifier.align(Alignment.TopCenter)) }
                 LazyColumn(state = listState) {
                     items(viewModel.loadedSelectItems, key = { it.id }) {
+                        val onSelect = {
+                            if (viewModel.imageLoadType == ImageType.MAP) {
+                                viewModel.loadedSelectItems.forEach { item ->
+                                    item.isSelected = item.id == it.id
+                                }
+                            } else {
+                                it.isSelected = !it.isSelected
+                            }
+                        }
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.Start,
@@ -111,21 +122,12 @@ fun SelectItemScreen(
                                 modifier = Modifier
                                     .size(100.dp)
                                     .clip(RoundedCornerShape(16.dp))
+                                    .clickable(onClick = onSelect)
                             )
 
                             Spacer(Modifier.width(20.dp))
 
-                            IconButton(
-                                {
-                                    if (viewModel.imageLoadType == ImageType.MAP) {
-                                        viewModel.loadedSelectItems.forEach { anyItem ->
-                                            anyItem.isSelected = anyItem.id == it.id
-                                        }
-                                    } else {
-                                        it.isSelected = !it.isSelected
-                                    }
-                                }
-                            ) {
+                            IconButton(onClick = onSelect) {
                                 Icon(
                                     modifier = Modifier
                                         .size(32.dp)
@@ -159,9 +161,7 @@ fun SelectItemScreen(
                                                 ),
                                             value = it.name,
                                             onValueChange = { name: String ->
-                                                if (name.isNotBlank()) {
-                                                    it.name = name
-                                                }
+                                                it.name = name
                                             },
                                             textStyle = LocalTextStyle.current.copy(
                                                 fontSize = 24.sp,
@@ -176,7 +176,7 @@ fun SelectItemScreen(
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        IconButton({ it.count-- }) {
+                                        IconButton({ if (it.count > 1) it.count-- }) {
                                             Icon(
                                                 modifier = Modifier
                                                     .size(32.dp)
@@ -241,6 +241,7 @@ fun SelectItemScreen(
                             }
 
                             IconButton(
+                                enabled = it.id !in deletingIds,
                                 modifier = Modifier
                                     .padding(0.dp, 0.dp, 28.dp, 0.dp)
                                     .background(
@@ -249,10 +250,18 @@ fun SelectItemScreen(
                                     )
                                     .size(32.dp),
                                 onClick = {
-                                    coroutineScope.launch {
-                                        delete(it)
-
-                                        viewModel.deleteFromLoad(it)
+                                    deletingIds = deletingIds + it.id
+                                    viewModel.viewModelScope.launch {
+                                        try {
+                                            if (delete(it)) viewModel.deleteFromLoad(it)
+                                            else deleteError = "Не удалось удалить изображение"
+                                        } catch (e: CancellationException) {
+                                            throw e
+                                        } catch (e: Exception) {
+                                            deleteError = "Не удалось удалить изображение"
+                                        } finally {
+                                            deletingIds = deletingIds - it.id
+                                        }
                                     }
                                 },
                                 content = {
@@ -292,14 +301,16 @@ fun SelectItemScreen(
         },
         confirmButton = {
             Button(
-                {
+                enabled = deletingIds.isEmpty() && viewModel.loadedSelectItems.any { it.isSelected },
+                onClick = {
                     viewModel.itemsSelected(density)
                 }
             ) { Text("Ок", fontSize = 22.sp) }
         },
         dismissButton = {
             Button(
-                {
+                enabled = deletingIds.isEmpty(),
+                onClick = {
                     viewModel.finishSelectItemsParams()
                 }
             ) { Text("Отмена", fontSize = 22.sp) }

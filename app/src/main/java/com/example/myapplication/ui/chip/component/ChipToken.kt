@@ -1,6 +1,7 @@
 package com.example.myapplication.ui.chip.component
 
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.border
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -16,11 +17,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.text.isDigitsOnly
@@ -33,7 +36,8 @@ import kotlin.math.roundToInt
 fun ChipToken(
     chip: Chip,
     onDrag: (Offset) -> Unit,
-    onRemove: () -> Unit
+    onRemove: () -> Unit,
+    onSizeChanged: (IntSize) -> Unit
 ) {
     val sizeDelta = 5.dp
 
@@ -51,12 +55,13 @@ fun ChipToken(
     Box(
         modifier = Modifier
             .offset { IntOffset(chip.offset.x.roundToInt(), chip.offset.y.roundToInt()) }
-            .pointerInput(Unit) {
+            .pointerInput(chip.id) {
                 detectDragGestures { change, dragAmount ->
                     change.consume()
                     onDrag(dragAmount)
                 }
             }
+            .onSizeChanged(onSizeChanged)
             .background(Color.Black.copy(alpha = 0.2f), CircleShape)
             .wrapContentSize(Alignment.Center)
     ) {
@@ -74,13 +79,8 @@ fun ChipToken(
                 confirmButton = {
                     Button(
                         {
-                            if (
-                                tmpHp.isNotBlank()
-                                && tmpHp.isDigitsOnly()
-                                && tmpHp.toInt() != chip.hp
-                            ) {
-                                chip.hp = tmpHp.toInt()
-                            }
+                            val parsedHp = parseHpInput(tmpHp)
+                            if (parsedHp != null && parsedHp != chip.hp) chip.hp = parsedHp
 
                             isVisibleHpChanger = false
                         }
@@ -109,7 +109,7 @@ fun ChipToken(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center
                 ) {
-                    IconButton({ chip.baseSize += sizeDelta }) {
+                    IconButton({ chip.resizeBy(sizeDelta) }) {
                         Icon(
                             modifier = Modifier.size(32.dp),
                             painter = painterResource(R.drawable.zoom_in),
@@ -117,7 +117,7 @@ fun ChipToken(
                             tint = Color.Unspecified
                         )
                     }
-                    IconButton({ chip.baseSize -= sizeDelta }) {
+                    IconButton({ chip.resizeBy(-sizeDelta) }) {
                         Icon(
                             modifier = Modifier.size(32.dp),
                             painter = painterResource(R.drawable.zoom_out),
@@ -149,7 +149,8 @@ fun ChipToken(
                     modifier = Modifier
                         .clickable { toggleVisibleControlButton() }
                         .size(chip.size)
-                        .clip(CircleShape),
+                        .clip(CircleShape)
+                        .border(2.dp, Color.Black.copy(alpha = 0.2f), CircleShape),
                     painter = rememberAsyncImagePainter(chip.uri),
                     contentDescription = chip.name,
                     contentScale = ContentScale.Crop
@@ -181,7 +182,7 @@ fun ChipToken(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center
                 ) {
-                    IconButton({ chip.hp += hpDelta }) {
+                    IconButton({ if (chip.hp < Int.MAX_VALUE) chip.hp += hpDelta }) {
                         Icon(
                             modifier = Modifier.size(32.dp),
                             painter = painterResource(R.drawable.favorite_p),
@@ -189,7 +190,7 @@ fun ChipToken(
                             tint = Color.Unspecified
                         )
                     }
-                    IconButton({ chip.hp -= hpDelta }) {
+                    IconButton({ if (chip.hp > Int.MIN_VALUE) chip.hp -= hpDelta }) {
                         Icon(
                             modifier = Modifier.size(32.dp),
                             painter = painterResource(R.drawable.favorite_m),
@@ -202,3 +203,5 @@ fun ChipToken(
         }
     }
 }
+
+fun parseHpInput(value: String): Int? = value.takeIf { it.isNotEmpty() && it.isDigitsOnly() }?.toIntOrNull()

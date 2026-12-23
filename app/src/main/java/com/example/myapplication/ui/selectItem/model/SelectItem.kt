@@ -13,6 +13,7 @@ class SelectItem(
     var id: String,
     var uri: Uri
 ) {
+    val originalName = name
     var name by mutableStateOf(name)
 
     var count by mutableIntStateOf(1)

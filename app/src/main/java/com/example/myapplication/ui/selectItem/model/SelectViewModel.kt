@@ -5,12 +5,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import com.example.myapplication.ui.common.model.ImageType
-import okhttp3.internal.immutableListOf
 
 class SelectViewModel : ViewModel() {
-    var loadedSelectItems by mutableStateOf(immutableListOf<SelectItem>())
+    var loadedSelectItems by mutableStateOf(emptyList<SelectItem>())
 
     val lazyLoadedItems = 8
+
+    var fileNames: List<String>? = null
+    var nextFileIndex = 0
 
     var isNeedOpenSelectScreen by mutableStateOf(false)
 
@@ -39,7 +41,9 @@ class SelectViewModel : ViewModel() {
     }
 
     fun finishSelectItemsParams() {
-        loadedSelectItems = immutableListOf()
+        loadedSelectItems = emptyList()
+        fileNames = null
+        nextFileIndex = 0
 
         imageLoadType = null
 
